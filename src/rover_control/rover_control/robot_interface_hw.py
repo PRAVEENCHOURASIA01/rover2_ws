@@ -11,12 +11,17 @@ Wiring (BCM numbering):
 Drop-in replacement for robot_interface_sim.py.
 Subscribe /wheel_commands -> drive real motors.
 Publish   /joint_states   -> estimated from velocity (no encoders).
+
+Safety: if no /wheel_commands arrive for cmd_timeout seconds (planner or
+teleop crashed, link dropped), the motors are stopped until commands resume.
 """
 
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Float64MultiArray
 from sensor_msgs.msg import JointState
+
+from rover_control.mavlink_codec import CommandWatchdog
 
 # GPIO available only on real hardware
 try:
@@ -52,10 +57,12 @@ class RobotInterfaceHW(Node):
         self.declare_parameter("wheel_radius",  0.05)
         self.declare_parameter("max_rpm",       200.0)   # tune for your motors
         self.declare_parameter("publish_rate",  100.0)
+        self.declare_parameter("cmd_timeout",   0.5)     # s, stop motors after this
 
         self.wheel_radius = self.get_parameter("wheel_radius").value
         self.max_rpm      = self.get_parameter("max_rpm").value
         self.publish_rate = self.get_parameter("publish_rate").value
+        self.watchdog     = CommandWatchdog(self.get_parameter("cmd_timeout").value)
 
         # max angular velocity [rad/s] at 100% PWM
         self.max_rad_s = self.max_rpm * 2.0 * 3.14159 / 60.0
@@ -133,6 +140,7 @@ class RobotInterfaceHW(Node):
         if len(msg.data) != 4:
             return
 
+        self.watchdog.feed(self._now_s())
         self.wheel_velocities = list(msg.data)
 
         v_left  = (msg.data[0] + msg.data[2]) / 2.0   # FL + RL average
@@ -141,9 +149,20 @@ class RobotInterfaceHW(Node):
         self._set_motor(v_left,  IN1, IN2, self.pwm_left)
         self._set_motor(v_right, IN3, IN4, self.pwm_right)
 
+    def _now_s(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
     # ── Timer: publish estimated joint states ───────────────────
     def update(self):
         now = self.get_clock().now()
+
+        if self.watchdog.tripped(now.nanoseconds * 1e-9):
+            self.get_logger().warn(
+                "No /wheel_commands for "
+                f"{self.watchdog.timeout_s:.2f}s — stopping motors")
+            self.wheel_velocities = [0.0, 0.0, 0.0, 0.0]
+            self._set_motor(0.0, IN1, IN2, self.pwm_left)
+            self._set_motor(0.0, IN3, IN4, self.pwm_right)
 
         if self.last_time is None:
             self.last_time = now

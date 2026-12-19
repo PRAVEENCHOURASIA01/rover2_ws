@@ -23,6 +23,17 @@ def generate_launch_description():
     )
     use_rviz = LaunchConfiguration("use_rviz")
 
+    use_mavlink_arg = DeclareLaunchArgument(
+        name="use_mavlink",
+        default_value="false",
+        description="Set true to stream MAVLink telemetry to a GCS (QGroundControl)",
+    )
+    gcs_url_arg = DeclareLaunchArgument(
+        name="gcs_url",
+        default_value="udpout:127.0.0.1:14550",
+        description="pymavlink connection string for the ground station",
+    )
+
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -56,6 +67,15 @@ def generate_launch_description():
         output="screen",
     )
 
+    mavlink_bridge_node = Node(
+        package="rover_control",
+        executable="mavlink_bridge",
+        name="mavlink_bridge",
+        output="screen",
+        parameters=[{"gcs_url": LaunchConfiguration("gcs_url")}],
+        condition=IfCondition(LaunchConfiguration("use_mavlink")),
+    )
+
     rviz_node = Node(
         package="rviz2",
         executable="rviz2",
@@ -67,9 +87,12 @@ def generate_launch_description():
 
     return LaunchDescription([
         use_rviz_arg,
+        use_mavlink_arg,
+        gcs_url_arg,
         robot_state_publisher_node,
         motion_controller_node,
         robot_interface_hw_node,
         odometry_node,
+        mavlink_bridge_node,
         rviz_node,
     ])

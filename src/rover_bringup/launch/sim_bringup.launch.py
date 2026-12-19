@@ -1,6 +1,9 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
@@ -11,6 +14,17 @@ def generate_launch_description():
 
     with open(urdf_file, "r") as f:
         robot_description = f.read()
+
+    use_mavlink_arg = DeclareLaunchArgument(
+        name="use_mavlink",
+        default_value="false",
+        description="Set true to stream MAVLink telemetry to a GCS (QGroundControl)",
+    )
+    gcs_url_arg = DeclareLaunchArgument(
+        name="gcs_url",
+        default_value="udpout:127.0.0.1:14550",
+        description="pymavlink connection string for the ground station",
+    )
 
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -45,9 +59,21 @@ def generate_launch_description():
         output="screen",
     )
 
+    mavlink_bridge_node = Node(
+        package="rover_control",
+        executable="mavlink_bridge",
+        name="mavlink_bridge",
+        output="screen",
+        parameters=[{"gcs_url": LaunchConfiguration("gcs_url")}],
+        condition=IfCondition(LaunchConfiguration("use_mavlink")),
+    )
+
     return LaunchDescription([
+        use_mavlink_arg,
+        gcs_url_arg,
         robot_state_publisher_node,
         motion_controller_node,
         robot_interface_sim_node,
         odometry_node,
+        mavlink_bridge_node,
     ])

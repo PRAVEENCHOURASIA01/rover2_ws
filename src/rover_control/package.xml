@@ -6,7 +6,7 @@
   <description>
     Robot control nodes for the 4-wheel differential drive rover.
     Contains keyboard teleoperation, motion controller,
-    robot interface (sim and hardware), and odometry nodes.
+    robot interface (sim and hardware), odometry and a MAVLink GCS bridge.
   </description>
 
   <maintainer email="pcodes007@gmail.com">praveen</maintainer>
@@ -20,6 +20,9 @@
   <depend>nav_msgs</depend>
   <depend>tf2_ros</depend>
   <depend>std_msgs</depend>
+
+  <!-- pymavlink is installed with pip (see README); it has no rosdep key on all distros -->
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

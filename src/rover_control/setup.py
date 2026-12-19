@@ -18,7 +18,7 @@ setup(
     description=(
         'Robot control nodes for the 4-wheel differential drive rover. '
         'Includes keyboard teleop, motion controller, '
-        'sim/hardware robot interface, and odometry.'
+        'sim/hardware robot interface, odometry and a MAVLink GCS bridge.'
     ),
     license='Apache-2.0',
     tests_require=['pytest'],
@@ -30,6 +30,7 @@ setup(
             'odometry_node       = rover_control.odometry_node:main',
             'robot_interface_hw  = rover_control.robot_interface_hw:main',
             'fake_lidar          = rover_control.fake_lidar:main',
+            'mavlink_bridge      = rover_control.mavlink_bridge:main',
         ],
     },
 )

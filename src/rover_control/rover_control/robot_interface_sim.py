@@ -9,6 +9,8 @@ from rclpy.node import Node
 from std_msgs.msg import Float64MultiArray
 from sensor_msgs.msg import JointState
 
+from rover_control.mavlink_codec import CommandWatchdog
+
 JOINT_NAMES = [
     "front_left_wheel_joint",
     "front_right_wheel_joint",
@@ -22,7 +24,9 @@ class RobotInterfaceSim(Node):
         super().__init__("robot_interface_sim")
 
         self.declare_parameter("publish_rate", 50.0)
+        self.declare_parameter("cmd_timeout", 0.5)   # s, same safety stop as hardware
         self.publish_rate     = self.get_parameter("publish_rate").value
+        self.watchdog         = CommandWatchdog(self.get_parameter("cmd_timeout").value)
         self.wheel_velocities = [0.0, 0.0, 0.0, 0.0]
         self.wheel_positions  = [0.0, 0.0, 0.0, 0.0]
         self.last_time        = None
@@ -41,9 +45,14 @@ class RobotInterfaceSim(Node):
     def wheel_commands_callback(self, msg: Float64MultiArray):
         if len(msg.data) == 4:
             self.wheel_velocities = list(msg.data)
+            self.watchdog.feed(self.get_clock().now().nanoseconds * 1e-9)
 
     def publish_joint_states(self):
         now = self.get_clock().now()
+
+        if self.watchdog.tripped(now.nanoseconds * 1e-9):
+            self.get_logger().warn("No /wheel_commands — stopping wheels")
+            self.wheel_velocities = [0.0, 0.0, 0.0, 0.0]
 
         if self.last_time is None:
             self.last_time = now
